@@ -1,4 +1,5 @@
 from psycopg.errors import UniqueViolation
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,3 +24,7 @@ def insert_user(session: Session, email: str, password_hash: str) -> User:
         raise
 
     return user
+
+
+def find_user_by_email(session: Session, email: str) -> User | None:
+    return session.scalar(select(User).where(User.email == email))

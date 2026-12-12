@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, EmailStr, Field, SecretStr
 
 
@@ -9,3 +11,13 @@ class RegistrationRequest(BaseModel):
 class RegisteredUser(BaseModel):
     id: int
     email: EmailStr
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: SecretStr = Field(max_length=128)
+
+
+class AccessToken(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
