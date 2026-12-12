@@ -3,9 +3,11 @@ from decimal import Decimal
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
+from app.auth.tokens import create_access_token
 from app.events.models import Event
 from app.main import app
 
@@ -187,3 +189,44 @@ async def test_delete_event_requires_bearer_token(anyio_backend):
         response = await client.delete("/api/events/1")
 
     assert response.status_code == 401
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_create_event_rejects_duplicate_code(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-events-tests-only")
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        admin = User(email="unique-code-admin@example.com", password_hash="unused", role="admin")
+        session.add(admin)
+        session.flush()
+        token = create_access_token(admin.id)
+        session.commit()
+
+    event = {
+        "code": "CONCERT-101",
+        "name": "Original concert",
+        "venue": "Town Hall",
+        "category": "concert",
+        "starts_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+        "ticket_price": "150.00",
+        "available_seats": 20,
+    }
+    headers = {"Authorization": f"Bearer {token}"}
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        first = await client.post("/api/events", json=event, headers=headers)
+        assert first.status_code == 201, first.text
+
+        duplicate = await client.post(
+            "/api/events",
+            json={**event, "name": "Different concert"},
+            headers=headers,
+        )
+        assert duplicate.status_code == 409, duplicate.text
+        assert duplicate.json()["detail"] == "An event with this code already exists."
+
+    with Session(auth_db) as session:
+        stored = session.scalars(select(Event).where(Event.code == event["code"])).one()
+        assert stored.id == first.json()["id"]
+        assert stored.name == "Original concert"
