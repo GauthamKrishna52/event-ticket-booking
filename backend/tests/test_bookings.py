@@ -433,3 +433,47 @@ async def test_user_cannot_cancel_another_users_booking(anyio_backend, auth_db, 
     with Session(auth_db) as session:
         assert session.get(Booking, booking_id).status == "confirmed"
         assert session.get(Event, event_id).available_seats == 3
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_owner_cannot_cancel_after_event_starts(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    starts_at = datetime.now(UTC) - timedelta(hours=1)
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        owner = User(email="late-cancel@example.com", password_hash="unused")
+        event = Event(
+            code="STARTED-CONCERT",
+            name="Evening concert",
+            venue="Town Hall",
+            category="concert",
+            starts_at=starts_at,
+            ticket_price=Decimal("50.00"),
+            available_seats=3,
+        )
+        session.add_all([owner, event])
+        session.flush()
+        booking = Booking(
+            user_id=owner.id,
+            event_id=event.id,
+            tickets=2,
+            total_price=Decimal("100.00"),
+            booked_at=starts_at - timedelta(days=1),
+            status="confirmed",
+        )
+        session.add(booking)
+        session.flush()
+        booking_id, event_id = booking.id, event.id
+        headers = {"Authorization": f"Bearer {create_access_token(owner.id)}"}
+        session.commit()
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        response = await client.post(f"/api/bookings/{booking_id}/cancel", headers=headers)
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == "The event has already started."
+    with Session(auth_db) as session:
+        assert session.get(Booking, booking_id).status == "confirmed"
+        assert session.get(Event, event_id).available_seats == 3
