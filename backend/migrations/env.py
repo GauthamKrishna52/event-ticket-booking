@@ -1,7 +1,8 @@
 from alembic import context
 
 # Import feature models to register their tables with the shared metadata.
-from app.auth import models  # noqa: F401
+from app.auth import models as auth_models  # noqa: F401
+from app.events import models as event_models  # noqa: F401
 from app.database import Base, database_url, get_engine
 
 
