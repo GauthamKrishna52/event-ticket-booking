@@ -5,6 +5,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.orm import Session
 
+from app.auth.models import User
 from app.events.models import Event
 from app.main import app
 
@@ -90,3 +91,56 @@ async def test_create_event_forbids_regular_user(anyio_backend, auth_db, monkeyp
         )
 
     assert response.status_code == 403
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_create_event_persists_event_for_admin(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-events-tests-only")
+    credentials = {"email": "event-admin@example.com", "password": "test-password-123"}
+    starts_at = datetime.now(UTC) + timedelta(days=1)
+    event = {
+        "code": "ADMIN-CONCERT",
+        "name": "Admin concert",
+        "venue": "Test venue",
+        "category": "concert",
+        "starts_at": starts_at.isoformat(),
+        "ticket_price": "150.00",
+        "available_seats": 20,
+    }
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        registration = await client.post("/api/auth/register", json=credentials)
+        assert registration.status_code == 201
+
+        with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+            user = session.get(User, registration.json()["id"])
+            assert user is not None
+            assert user.role == "user"
+            user.role = "admin"
+            session.commit()
+
+        login = await client.post("/api/auth/login", json=credentials)
+        assert login.status_code == 200
+
+        token = login.json()["access_token"]
+        response = await client.post(
+            "/api/events", json=event, headers={"Authorization": f"Bearer {token}"}
+        )
+
+    assert response.status_code == 201
+    created = response.json()
+    assert created["code"] == event["code"]
+
+    with Session(auth_db) as session:
+        stored = session.get(Event, created["id"])
+        assert stored is not None
+        assert stored.code == event["code"]
+        assert stored.name == event["name"]
+        assert stored.venue == event["venue"]
+        assert stored.category == event["category"]
+        assert stored.starts_at == starts_at
+        assert stored.ticket_price == Decimal(event["ticket_price"])
+        assert stored.available_seats == event["available_seats"]
