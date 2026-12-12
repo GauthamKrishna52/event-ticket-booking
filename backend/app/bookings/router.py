@@ -1,7 +1,9 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_admin, require_user_id
@@ -67,3 +69,16 @@ def add_seats(
     except Exception:
         session.rollback()
         raise
+
+
+@router.get("/api/bookings/me", response_model=list[BookingResponse])
+def list_my_bookings(
+    user_id: Annotated[int, Depends(require_user_id)],
+    session: Annotated[Session, Depends(get_session)],
+) -> Sequence[Booking]:
+    query = (
+        select(Booking)
+        .where(Booking.user_id == user_id)
+        .order_by(Booking.booked_at.desc(), Booking.id.desc())
+    )
+    return session.scalars(query).all()
