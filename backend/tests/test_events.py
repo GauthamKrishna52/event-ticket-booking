@@ -176,3 +176,14 @@ async def test_update_event_requires_bearer_token(anyio_backend):
         response = await client.put("/api/events/1", json=event)
 
     assert response.status_code == 401
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_delete_event_requires_bearer_token(anyio_backend):
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        response = await client.delete("/api/events/1")
+
+    assert response.status_code == 401
