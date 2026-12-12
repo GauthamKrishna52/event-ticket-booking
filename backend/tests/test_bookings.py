@@ -1,14 +1,18 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from threading import Barrier
+from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import MetaData, Table, select
+from sqlalchemy import MetaData, Table, delete, select
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.auth.tokens import create_access_token
 from app.bookings.models import Booking
+from app.database import get_engine, get_session
 from app.events.models import Event
 from app.main import app
 
@@ -254,3 +258,124 @@ async def test_cannot_book_a_past_event(anyio_backend, auth_db, monkeypatch):
         assert session.get(Event, event_id).available_seats == 5
         booking_ids = session.scalars(select(Booking.id).where(Booking.event_id == event_id)).all()
         assert booking_ids == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_two_users_compete_for_the_last_seat(anyio_backend, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    engine = get_engine()
+    suffix = uuid4().hex
+    # Commit the setup so both request transactions can see the same seat.
+    with Session(engine) as setup, setup.begin():
+        users = [
+            User(email=f"buyer-{i}-{suffix}@example.com", password_hash="unused")
+            for i in range(2)
+        ]
+        event = Event(
+            code=f"LAST-{suffix}",
+            name="Last seat concert",
+            venue="Town Hall",
+            category="concert",
+            starts_at=datetime.now(UTC) + timedelta(days=1),
+            ticket_price=Decimal("100.00"),
+            available_seats=1,
+        )
+        setup.add_all([event, *users])
+        setup.flush()
+        event_id = event.id
+        user_ids = [user.id for user in users]
+
+    ready = Barrier(2, timeout=10)
+
+    def concurrent_session():
+        with engine.connect() as connection, Session(connection) as session:
+            # Release both requests only after each holds its own connection.
+            ready.wait()
+            yield session
+
+    try:
+        monkeypatch.setitem(app.dependency_overrides, get_session, concurrent_session)
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://testserver"
+        ) as client:
+            responses = await asyncio.gather(*(
+                client.post(
+                    f"/api/events/{event_id}/book",
+                    headers={"Authorization": f"Bearer {create_access_token(user_id)}"},
+                    json={"tickets": 1},
+                )
+                for user_id in user_ids
+            ), return_exceptions=True)
+
+        winners = []
+        for user_id, response in zip(user_ids, responses, strict=True):
+            if isinstance(response, BaseException):
+                raise response
+            if response.status_code == 201:
+                winners.append(user_id)
+            else:
+                assert response.status_code == 409, response.text
+                assert response.json()["detail"] == "Not enough seats available."
+        assert len(winners) == 1
+
+        with Session(engine) as session:
+            assert session.get(Event, event_id).available_seats == 0
+            booking = session.scalars(select(Booking).where(Booking.event_id == event_id)).one()
+            assert booking.user_id == winners[0]
+            assert booking.tickets == 1
+            assert booking.status == "confirmed"
+    finally:
+        with engine.begin() as connection:
+            connection.execute(delete(Booking).where(Booking.event_id == event_id))
+            connection.execute(delete(Event).where(Event.id == event_id))
+            connection.execute(delete(User).where(User.id.in_(user_ids)))
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_adding_seats_preserves_capacity_for_cancellation(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    seat_limit = 2_147_483_647
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        owner = User(email="capacity-owner@example.com", password_hash="unused")
+        admin = User(email="capacity-admin@example.com", password_hash="unused", role="admin")
+        event = Event(
+            code="CAPACITY-LIMIT",
+            name="Evening concert",
+            venue="Town Hall",
+            category="concert",
+            starts_at=datetime.now(UTC) + timedelta(days=1),
+            ticket_price=Decimal("100.00"),
+            available_seats=seat_limit,
+        )
+        session.add_all([owner, admin, event])
+        session.flush()
+        event_id = event.id
+        owner_headers = {"Authorization": f"Bearer {create_access_token(owner.id)}"}
+        admin_headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+        session.commit()
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        booked = await client.post(
+            f"/api/events/{event_id}/book", headers=owner_headers, json={"tickets": 1}
+        )
+        assert booked.status_code == 201, booked.text
+        booking_id = booked.json()["id"]
+
+        added = await client.post(
+            f"/api/events/{event_id}/add-seats", headers=admin_headers, json={"seats": 1}
+        )
+        assert added.status_code == 409, added.text
+        with Session(auth_db) as session:
+            assert session.get(Event, event_id).available_seats == seat_limit - 1
+            assert session.get(Booking, booking_id).status == "confirmed"
+
+        cancelled = await client.post(f"/api/bookings/{booking_id}/cancel", headers=owner_headers)
+        assert cancelled.status_code == 200, cancelled.text
+
+    with Session(auth_db) as session:
+        assert session.get(Booking, booking_id).status == "cancelled"
+        assert session.get(Event, event_id).available_seats == seat_limit
