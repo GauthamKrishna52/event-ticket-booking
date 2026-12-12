@@ -59,3 +59,34 @@ async def test_list_events_returns_only_upcoming_events_in_start_order(
 
     assert response.status_code == 200
     assert [event["code"] for event in response.json()] == ["SOON", "LATER"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_create_event_forbids_regular_user(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-events-tests-only")
+    credentials = {"email": "non-admin@example.com", "password": "test-password-123"}
+    event = {
+        "code": "ADMIN-ONLY",
+        "name": "Test concert",
+        "venue": "Test venue",
+        "category": "concert",
+        "starts_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+        "ticket_price": "150.00",
+        "available_seats": 20,
+    }
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        registration = await client.post("/api/auth/register", json=credentials)
+        assert registration.status_code == 201
+        login = await client.post("/api/auth/login", json=credentials)
+        assert login.status_code == 200
+
+        token = login.json()["access_token"]
+        response = await client.post(
+            "/api/events", json=event, headers={"Authorization": f"Bearer {token}"}
+        )
+
+    assert response.status_code == 403
