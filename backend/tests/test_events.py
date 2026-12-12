@@ -144,3 +144,14 @@ async def test_create_event_persists_event_for_admin(anyio_backend, auth_db, mon
         assert stored.starts_at == starts_at
         assert stored.ticket_price == Decimal(event["ticket_price"])
         assert stored.available_seats == event["available_seats"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_search_events_requires_bearer_token(anyio_backend):
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        response = await client.get("/api/events/search", params={"name": "concert"})
+
+    assert response.status_code == 401
