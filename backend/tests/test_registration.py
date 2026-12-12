@@ -49,3 +49,23 @@ async def test_register_returns_created_user(anyio_backend, registration_db):
         assert stored_user.email == user["email"]
         assert stored_user.password_hash != "test-password-123"
         assert password_hasher.verify("test-password-123", stored_user.password_hash)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_register_rejects_duplicate_email(anyio_backend, registration_db):
+    credentials = {
+        "email": "duplicate@example.com",
+        "password": "test-password-123",
+    }
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        first_response = await client.post("/api/auth/register", json=credentials)
+        assert first_response.status_code == 201
+
+        duplicate_response = await client.post("/api/auth/register", json=credentials)
+
+    assert duplicate_response.status_code == 409
+    assert duplicate_response.json()["detail"] == "An account with this email already exists."
