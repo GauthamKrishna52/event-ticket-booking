@@ -393,3 +393,43 @@ async def test_adding_seats_preserves_capacity_for_cancellation(
     with Session(auth_db) as session:
         assert session.get(Booking, booking_id).status == "cancelled"
         assert session.get(Event, event_id).available_seats == seat_limit
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_user_cannot_cancel_another_users_booking(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        alice = User(email="alice@example.com", password_hash="unused")
+        bob = User(email="bob@example.com", password_hash="unused")
+        event = Event(
+            code="OWNER-ONLY",
+            name="Evening concert",
+            venue="Town Hall",
+            category="concert",
+            starts_at=datetime.now(UTC) + timedelta(days=1),
+            ticket_price=Decimal("50.00"),
+            available_seats=5,
+        )
+        session.add_all([alice, bob, event])
+        session.flush()
+        event_id = event.id
+        alice_headers = {"Authorization": f"Bearer {create_access_token(alice.id)}"}
+        bob_headers = {"Authorization": f"Bearer {create_access_token(bob.id)}"}
+        session.commit()
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        booked = await client.post(
+            f"/api/events/{event_id}/book", headers=alice_headers, json={"tickets": 2}
+        )
+        assert booked.status_code == 201, booked.text
+        booking_id = booked.json()["id"]
+
+        response = await client.post(f"/api/bookings/{booking_id}/cancel", headers=bob_headers)
+        assert response.status_code == 404, response.text
+
+    with Session(auth_db) as session:
+        assert session.get(Booking, booking_id).status == "confirmed"
+        assert session.get(Event, event_id).available_seats == 3
