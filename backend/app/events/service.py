@@ -1,11 +1,26 @@
 from psycopg.errors import ForeignKeyViolation
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.bookings.models import Booking
 from app.events.models import Event
 from app.events.repository import save_event
 from app.events.schemas import EventCreate, EventResponse
+
+
+class EventCapacityExceeded(Exception):
+    pass
+
+
+def check_event_capacity(session: Session, event_id: int, available_seats: int) -> None:
+    """Check proposed availability while the caller holds the event row lock."""
+    confirmed_tickets = session.scalar(
+        select(func.coalesce(func.sum(Booking.tickets), 0))
+        .where(Booking.event_id == event_id, Booking.status == "confirmed")
+    )
+    if available_seats + confirmed_tickets > 2_147_483_647:
+        raise EventCapacityExceeded("Available seats and confirmed tickets would exceed the capacity limit.")
 
 
 def create_event(session: Session, request: EventCreate) -> EventResponse:
@@ -17,6 +32,7 @@ def update_event(session: Session, event_id: int, request: EventCreate) -> Event
     if event is None:
         return None
 
+    check_event_capacity(session, event_id, request.available_seats)
     for field, value in request.model_dump().items():
         setattr(event, field, value)
     return _persist_event(session, event)

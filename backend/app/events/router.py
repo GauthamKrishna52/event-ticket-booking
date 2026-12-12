@@ -10,7 +10,7 @@ from app.database import get_session
 from app.events.models import Event
 from app.events.repository import EventCodeAlreadyExists, find_matching_events, find_upcoming_events
 from app.events.schemas import EventCreate, EventResponse, EventSearch
-from app.events.service import EventHasBookings, create_event, delete_event, update_event
+from app.events.service import EventCapacityExceeded, EventHasBookings, create_event, delete_event, update_event
 
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -50,6 +50,8 @@ def replace_event(
 ) -> EventResponse:
     try:
         event = update_event(session, event_id, request)
+    except EventCapacityExceeded as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except EventCodeAlreadyExists as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

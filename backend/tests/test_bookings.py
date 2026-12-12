@@ -334,7 +334,10 @@ async def test_two_users_compete_for_the_last_seat(anyio_backend, monkeypatch):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("anyio_backend", ["asyncio"])
-async def test_adding_seats_preserves_capacity_for_cancellation(anyio_backend, auth_db, monkeypatch):
+@pytest.mark.parametrize("admin_operation", ["add-seats", "update-event"])
+async def test_adding_seats_preserves_capacity_for_cancellation(
+    anyio_backend, auth_db, monkeypatch, admin_operation
+):
     monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
     seat_limit = 2_147_483_647
     with Session(auth_db, join_transaction_mode="create_savepoint") as session:
@@ -365,10 +368,21 @@ async def test_adding_seats_preserves_capacity_for_cancellation(anyio_backend, a
         assert booked.status_code == 201, booked.text
         booking_id = booked.json()["id"]
 
-        added = await client.post(
-            f"/api/events/{event_id}/add-seats", headers=admin_headers, json={"seats": 1}
-        )
-        assert added.status_code == 409, added.text
+        if admin_operation == "add-seats":
+            changed = await client.post(
+                f"/api/events/{event_id}/add-seats", headers=admin_headers, json={"seats": 1}
+            )
+        else:
+            changed = await client.put(
+                f"/api/events/{event_id}",
+                headers=admin_headers,
+                json={
+                    "code": "CAPACITY-LIMIT", "name": "Evening concert", "venue": "Town Hall",
+                    "category": "concert", "starts_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+                    "ticket_price": "100.00", "available_seats": seat_limit,
+                },
+            )
+        assert changed.status_code == 409, changed.text
         with Session(auth_db) as session:
             assert session.get(Event, event_id).available_seats == seat_limit - 1
             assert session.get(Booking, booking_id).status == "confirmed"
