@@ -19,7 +19,7 @@ class EventCodeAlreadyExists(Exception):
     pass
 
 
-def insert_event(session: Session, event: Event) -> None:
+def save_event(session: Session, event: Event) -> None:
     session.add(event)
     try:
         session.flush()

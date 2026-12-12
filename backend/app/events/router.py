@@ -10,7 +10,7 @@ from app.database import get_session
 from app.events.models import Event
 from app.events.repository import EventCodeAlreadyExists, find_matching_events, find_upcoming_events
 from app.events.schemas import EventCreate, EventResponse, EventSearch
-from app.events.service import create_event
+from app.events.service import create_event, update_event
 
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -40,3 +40,22 @@ def search_events(
     session: Annotated[Session, Depends(get_session)],
 ) -> Sequence[Event]:
     return find_matching_events(session, filters)
+
+
+@router.put("/{event_id}", dependencies=[Depends(require_admin)])
+def replace_event(
+    event_id: int,
+    request: EventCreate,
+    session: Annotated[Session, Depends(get_session)],
+) -> EventResponse:
+    try:
+        event = update_event(session, event_id, request)
+    except EventCodeAlreadyExists as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An event with this code already exists.",
+        ) from error
+
+    if event is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found.")
+    return event

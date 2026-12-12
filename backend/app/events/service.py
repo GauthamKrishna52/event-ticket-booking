@@ -1,14 +1,27 @@
 from sqlalchemy.orm import Session
 
 from app.events.models import Event
-from app.events.repository import insert_event
+from app.events.repository import save_event
 from app.events.schemas import EventCreate, EventResponse
 
 
 def create_event(session: Session, request: EventCreate) -> EventResponse:
-    event = Event(**request.model_dump())
+    return _persist_event(session, Event(**request.model_dump()))
+
+
+def update_event(session: Session, event_id: int, request: EventCreate) -> EventResponse | None:
+    event = session.get(Event, event_id, with_for_update=True)
+    if event is None:
+        return None
+
+    for field, value in request.model_dump().items():
+        setattr(event, field, value)
+    return _persist_event(session, event)
+
+
+def _persist_event(session: Session, event: Event) -> EventResponse:
     try:
-        insert_event(session, event)
+        save_event(session, event)
         response = EventResponse.model_validate(event)
         session.commit()
     except Exception:
