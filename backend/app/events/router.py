@@ -2,14 +2,14 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_admin, require_user_id
 from app.database import get_session
 from app.events.models import Event
-from app.events.repository import EventCodeAlreadyExists, find_upcoming_events
-from app.events.schemas import EventCreate, EventResponse
+from app.events.repository import EventCodeAlreadyExists, find_matching_events, find_upcoming_events
+from app.events.schemas import EventCreate, EventResponse, EventSearch
 from app.events.service import create_event
 
 
@@ -32,3 +32,11 @@ def add_event(
             status_code=status.HTTP_409_CONFLICT,
             detail="An event with this code already exists.",
         ) from error
+
+
+@router.get("/search", response_model=list[EventResponse], dependencies=[Depends(require_user_id)])
+def search_events(
+    filters: Annotated[EventSearch, Query()],
+    session: Annotated[Session, Depends(get_session)],
+) -> Sequence[Event]:
+    return find_matching_events(session, filters)
