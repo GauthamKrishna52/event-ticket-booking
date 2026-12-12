@@ -1,3 +1,4 @@
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.events.models import Event
@@ -28,3 +29,14 @@ def _persist_event(session: Session, event: Event) -> EventResponse:
         session.rollback()
         raise
     return response
+
+
+def delete_event(session: Session, event_id: int) -> bool:
+    statement = delete(Event).where(Event.id == event_id).returning(Event.id)
+    try:
+        deleted_id = session.scalar(statement)
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    return deleted_id is not None
