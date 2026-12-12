@@ -216,3 +216,41 @@ async def test_invalid_ticket_count_preserves_seats(
             select(Booking.id).where(Booking.event_id == event_id)
         ).all()
         assert booking_ids == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_cannot_book_a_past_event(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        user = User(email="past-event@example.com", password_hash="unused")
+        event = Event(
+            code="PAST-CONCERT",
+            name="Evening concert",
+            venue="Town Hall",
+            category="concert",
+            starts_at=datetime.now(UTC) - timedelta(hours=1),
+            ticket_price=Decimal("100.00"),
+            available_seats=5,
+        )
+        session.add_all([user, event])
+        session.flush()
+        event_id = event.id
+        token = create_access_token(user.id)
+        session.commit()
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        response = await client.post(
+            f"/api/events/{event_id}/book",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"tickets": 1},
+        )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == "The event has already started."
+    with Session(auth_db) as session:
+        assert session.get(Event, event_id).available_seats == 5
+        booking_ids = session.scalars(select(Booking.id).where(Booking.event_id == event_id)).all()
+        assert booking_ids == []
