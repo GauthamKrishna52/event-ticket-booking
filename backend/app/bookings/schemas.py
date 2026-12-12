@@ -18,3 +18,7 @@ class BookingResponse(BaseModel):
     total_price: Decimal
     booked_at: datetime
     status: str
+
+
+class AddSeatsRequest(BaseModel):
+    seats: int = Field(strict=True, ge=1, le=2_147_483_647)

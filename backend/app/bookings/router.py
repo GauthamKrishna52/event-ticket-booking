@@ -4,11 +4,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import require_user_id
+from app.auth.dependencies import require_admin, require_user_id
 from app.bookings.models import Booking
-from app.bookings.schemas import BookingRequest, BookingResponse
+from app.bookings.schemas import AddSeatsRequest, BookingRequest, BookingResponse
 from app.database import get_session
 from app.events.models import Event
+from app.events.schemas import EventResponse
 
 
 router = APIRouter(tags=["bookings"])
@@ -44,3 +45,25 @@ def book_tickets(
         session.add(booking)
         session.flush()
         return BookingResponse.model_validate(booking)
+
+
+@router.post("/api/events/{event_id}/add-seats", dependencies=[Depends(require_admin)])
+def add_seats(
+    event_id: int,
+    request: AddSeatsRequest,
+    session: Annotated[Session, Depends(get_session)],
+) -> EventResponse:
+    try:
+        event = session.get(Event, event_id, with_for_update=True)
+        if event is None:
+            raise HTTPException(status_code=404, detail="Event not found.")
+        if event.available_seats + request.seats > 2_147_483_647:
+            raise HTTPException(status_code=409, detail="Available seats would exceed the limit.")
+
+        event.available_seats += request.seats
+        response = EventResponse.model_validate(event)
+        session.commit()
+        return response
+    except Exception:
+        session.rollback()
+        raise
