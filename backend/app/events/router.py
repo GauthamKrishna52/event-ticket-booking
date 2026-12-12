@@ -2,14 +2,15 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import require_user_id
+from app.auth.dependencies import require_admin, require_user_id
 from app.database import get_session
 from app.events.models import Event
-from app.events.repository import find_upcoming_events
-from app.events.schemas import EventResponse
+from app.events.repository import EventCodeAlreadyExists, find_upcoming_events
+from app.events.schemas import EventCreate, EventResponse
+from app.events.service import create_event
 
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -18,3 +19,16 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 @router.get("", response_model=list[EventResponse], dependencies=[Depends(require_user_id)])
 def list_events(session: Annotated[Session, Depends(get_session)]) -> Sequence[Event]:
     return find_upcoming_events(session, datetime.now(UTC))
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)])
+def add_event(
+    request: EventCreate, session: Annotated[Session, Depends(get_session)]
+) -> EventResponse:
+    try:
+        return create_event(session, request)
+    except EventCodeAlreadyExists as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An event with this code already exists.",
+        ) from error
