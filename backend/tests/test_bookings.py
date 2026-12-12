@@ -520,7 +520,18 @@ async def test_stale_admin_edit_cannot_resell_the_last_seat(anyio_backend, auth_
             headers=admin_headers,
             json={**original, "name": "Renamed concert"},
         )
-        assert edit.status_code in (200, 409, 412), edit.text
+        assert edit.status_code == 409, edit.text
+        with Session(auth_db) as session:
+            assert session.get(Event, event_id).name == original["name"]
+
+        for details in (
+            {"name": "Renamed concert"},
+            {**original, "name": "Final concert name", "available_seats": 0},
+        ):
+            saved = await client.put(f"/api/events/{event_id}", headers=admin_headers, json=details)
+            assert saved.status_code == 200, saved.text
+            assert saved.json()["name"] == details["name"]
+            assert saved.json()["available_seats"] == 0
 
         second = await client.post(book_url, headers=bob_headers, json={"tickets": 1})
         assert second.status_code == 409, second.text

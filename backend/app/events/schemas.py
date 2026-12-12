@@ -2,6 +2,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Self
 
+from typing_extensions import TypedDict
+
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
@@ -18,14 +20,31 @@ class EventResponse(BaseModel):
     available_seats: int
 
 
+EventCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+EventText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+EventCategory = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+TicketPrice = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+SeatCount = Annotated[int, Field(ge=0, le=2_147_483_647, strict=True)]
+
+
 class EventCreate(BaseModel):
-    code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-    venue: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-    category: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    code: EventCode
+    name: EventText
+    venue: EventText
+    category: EventCategory
     starts_at: AwareDatetime
-    ticket_price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
-    available_seats: int = Field(ge=0, le=2_147_483_647, strict=True)
+    ticket_price: TicketPrice
+    available_seats: SeatCount
+
+
+class EventUpdate(TypedDict, total=False):
+    code: EventCode
+    name: EventText
+    venue: EventText
+    category: EventCategory
+    starts_at: AwareDatetime
+    ticket_price: TicketPrice
+    available_seats: Annotated[SeatCount, Field(description="Last observed count, used only to detect stale edits.")]
 
 
 class EventSearch(BaseModel):

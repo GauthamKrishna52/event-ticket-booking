@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.bookings.models import Booking
 from app.events.models import Event
 from app.events.repository import save_event
-from app.events.schemas import EventCreate, EventResponse
+from app.events.schemas import EventCreate, EventResponse, EventUpdate
 
 
 class EventCapacityExceeded(Exception):
@@ -27,13 +27,21 @@ def create_event(session: Session, request: EventCreate) -> EventResponse:
     return _persist_event(session, Event(**request.model_dump()))
 
 
-def update_event(session: Session, event_id: int, request: EventCreate) -> EventResponse | None:
+class StaleSeatCount(Exception):
+    pass
+
+
+def update_event(session: Session, event_id: int, request: EventUpdate) -> EventResponse | None:
     event = session.get(Event, event_id, with_for_update=True)
     if event is None:
         return None
 
-    check_event_capacity(session, event_id, request.available_seats)
-    for field, value in request.model_dump().items():
+    changes = request.copy()
+    observed_seats = changes.pop("available_seats", None)
+    if observed_seats is not None and observed_seats != event.available_seats:
+        raise StaleSeatCount("Seat availability has changed. Refresh the event before saving.")
+
+    for field, value in changes.items():
         setattr(event, field, value)
     return _persist_event(session, event)
 
