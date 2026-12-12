@@ -10,7 +10,7 @@ from app.database import get_session
 from app.events.models import Event
 from app.events.repository import EventCodeAlreadyExists, find_matching_events, find_upcoming_events
 from app.events.schemas import EventCreate, EventResponse, EventSearch
-from app.events.service import create_event, delete_event, update_event
+from app.events.service import EventHasBookings, create_event, delete_event, update_event
 
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -63,6 +63,10 @@ def replace_event(
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_admin)])
 def remove_event(event_id: int, session: Annotated[Session, Depends(get_session)]) -> Response:
-    if not delete_event(session, event_id):
+    try:
+        deleted = delete_event(session, event_id)
+    except EventHasBookings as error:
+        raise HTTPException(status_code=409, detail="This event has booking records.") from error
+    if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)

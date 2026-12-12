@@ -1,4 +1,6 @@
+from psycopg.errors import ForeignKeyViolation
 from sqlalchemy import delete
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.events.models import Event
@@ -31,11 +33,20 @@ def _persist_event(session: Session, event: Event) -> EventResponse:
     return response
 
 
+class EventHasBookings(Exception):
+    pass
+
+
 def delete_event(session: Session, event_id: int) -> bool:
     statement = delete(Event).where(Event.id == event_id).returning(Event.id)
     try:
         deleted_id = session.scalar(statement)
         session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        if isinstance(error.orig, ForeignKeyViolation) and error.orig.diag.constraint_name == "fk_bookings_event":
+            raise EventHasBookings from error
+        raise
     except Exception:
         session.rollback()
         raise
