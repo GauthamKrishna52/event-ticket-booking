@@ -230,3 +230,45 @@ async def test_create_event_rejects_duplicate_code(anyio_backend, auth_db, monke
         stored = session.scalars(select(Event).where(Event.code == event["code"])).one()
         assert stored.id == first.json()["id"]
         assert stored.name == "Original concert"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_update_event_rejects_another_events_code(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-events-tests-only")
+    starts_at = datetime.now(UTC) + timedelta(days=1)
+    details = {
+        "venue": "Town Hall",
+        "category": "concert",
+        "ticket_price": Decimal("150.00"),
+        "available_seats": 20,
+    }
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        admin = User(email="update-code@example.com", password_hash="unused", role="admin")
+        first = Event(code="SHOW-A", name="First show", starts_at=starts_at, **details)
+        second = Event(code="SHOW-B", name="Second show", starts_at=starts_at, **details)
+        session.add_all([admin, first, second])
+        session.flush()
+        first_id, second_id = first.id, second.id
+        headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+        session.commit()
+
+    payload = {
+        **details,
+        "ticket_price": "150.00",
+        "starts_at": starts_at.isoformat(),
+        "code": "SHOW-A",
+        "name": "Renamed show",
+    }
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        response = await client.put(f"/api/events/{second_id}", json=payload, headers=headers)
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == "An event with this code already exists."
+    with Session(auth_db) as session:
+        first = session.get(Event, first_id)
+        second = session.get(Event, second_id)
+        assert (first.code, first.name) == ("SHOW-A", "First show")
+        assert (second.code, second.name) == ("SHOW-B", "Second show")
