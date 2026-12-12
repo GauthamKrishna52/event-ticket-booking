@@ -52,3 +52,35 @@ async def test_book_tickets_records_purchase_and_reduces_seats(anyio_backend, au
         assert stored["status"] == "confirmed"
         assert stored["booked_at"] is not None
         assert session.get(Event, event_id).available_seats == 3
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_admin_adds_seats_to_existing_availability(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        admin = User(email="seats-admin@example.com", password_hash="unused", role="admin")
+        event = Event(
+            code="ADD-SEATS",
+            name="Evening concert",
+            venue="Town Hall",
+            category="concert",
+            starts_at=datetime.now(UTC) + timedelta(days=1),
+            ticket_price=Decimal("150.25"),
+            available_seats=5,
+        )
+        session.add_all([admin, event])
+        session.flush()
+        admin_id, event_id = admin.id, event.id
+        session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        response = await client.post(
+            f"/api/events/{event_id}/add-seats",
+            headers={"Authorization": f"Bearer {create_access_token(admin_id)}"},
+            json={"seats": 3},
+        )
+
+    assert response.status_code == 200, response.text
+    with Session(auth_db) as session:
+        assert session.get(Event, event_id).available_seats == 8
