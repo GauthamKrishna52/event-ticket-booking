@@ -477,3 +477,59 @@ async def test_owner_cannot_cancel_after_event_starts(anyio_backend, auth_db, mo
     with Session(auth_db) as session:
         assert session.get(Booking, booking_id).status == "confirmed"
         assert session.get(Event, event_id).available_seats == 3
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_stale_admin_edit_cannot_resell_the_last_seat(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        admin = User(email="admin@example.com", password_hash="unused", role="admin")
+        alice = User(email="alice@example.com", password_hash="unused")
+        bob = User(email="bob@example.com", password_hash="unused")
+        session.add_all([admin, alice, bob])
+        session.flush()
+        alice_id = alice.id
+        admin_headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+        alice_headers = {"Authorization": f"Bearer {create_access_token(alice.id)}"}
+        bob_headers = {"Authorization": f"Bearer {create_access_token(bob.id)}"}
+        session.commit()
+
+    original = {
+        "code": "LAST-SEAT-EDIT",
+        "name": "Evening concert",
+        "venue": "Town Hall",
+        "category": "concert",
+        "starts_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+        "ticket_price": "50.00",
+        "available_seats": 1,
+    }
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        created = await client.post("/api/events", headers=admin_headers, json=original)
+        assert created.status_code == 201, created.text
+        event_id = created.json()["id"]
+        book_url = f"/api/events/{event_id}/book"
+
+        first = await client.post(book_url, headers=alice_headers, json={"tickets": 1})
+        assert first.status_code == 201, first.text
+        # The admin changes only the name in the form opened before Alice booked.
+        edit = await client.put(
+            f"/api/events/{event_id}",
+            headers=admin_headers,
+            json={**original, "name": "Renamed concert"},
+        )
+        assert edit.status_code in (200, 409, 412), edit.text
+
+        second = await client.post(book_url, headers=bob_headers, json={"tickets": 1})
+        assert second.status_code == 409, second.text
+        assert second.json()["detail"] == "Not enough seats available."
+
+    with Session(auth_db) as session:
+        assert session.get(Event, event_id).available_seats == 0
+        booking = session.scalars(select(Booking).where(Booking.event_id == event_id)).one()
+        assert booking.id == first.json()["id"]
+        assert booking.user_id == alice_id
+        assert booking.tickets == 1
+        assert booking.status == "confirmed"
