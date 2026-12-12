@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.auth.tokens import create_access_token
+from app.bookings.models import Booking
 from app.events.models import Event
 from app.main import app
 
@@ -84,3 +85,34 @@ async def test_admin_adds_seats_to_existing_availability(anyio_backend, auth_db,
     assert response.status_code == 200, response.text
     with Session(auth_db) as session:
         assert session.get(Event, event_id).available_seats == 8
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_my_bookings_lists_only_the_signed_in_users_bookings(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    now = datetime.now(UTC)
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        alice = User(email="alice@example.com", password_hash="unused")
+        bob = User(email="bob@example.com", password_hash="unused")
+        event = Event(code="SHARED", name="Concert", venue="Hall", category="concert",
+                      starts_at=now + timedelta(days=1), ticket_price=Decimal("50"), available_seats=10)
+        session.add_all([alice, bob, event])
+        session.flush()
+        expected_ids = {alice.id: set(), bob.id: set()}
+        for owner, status in [(alice, "confirmed"), (alice, "cancelled"), (bob, "confirmed")]:
+            booking = Booking(user_id=owner.id, event_id=event.id, tickets=1,
+                              total_price=Decimal("50"), booked_at=now, status=status)
+            session.add(booking)
+            session.flush()
+            expected_ids[owner.id].add(booking.id)
+        session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        for user_id, booking_ids in expected_ids.items():
+            response = await client.get(
+                "/api/bookings/me",
+                headers={"Authorization": f"Bearer {create_access_token(user_id)}"},
+            )
+            assert response.status_code == 200, response.text
+            assert sorted(item["id"] for item in response.json()) == sorted(booking_ids)
