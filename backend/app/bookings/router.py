@@ -82,3 +82,33 @@ def list_my_bookings(
         .order_by(Booking.booked_at.desc(), Booking.id.desc())
     )
     return session.scalars(query).all()
+
+
+@router.post("/api/bookings/{booking_id}/cancel")
+def cancel_booking(
+    booking_id: int,
+    user_id: Annotated[int, Depends(require_user_id)],
+    session: Annotated[Session, Depends(get_session)],
+) -> BookingResponse:
+    with session.begin():
+        query = (
+            select(Booking, Event)
+            .join(Event, Event.id == Booking.event_id)
+            .where(Booking.id == booking_id, Booking.user_id == user_id)
+            .with_for_update()
+        )
+        row = session.execute(query).one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Booking not found.")
+
+        booking, event = row
+        if booking.status == "cancelled":
+            raise HTTPException(status_code=409, detail="Booking has already been cancelled.")
+        if event.starts_at.timestamp() <= datetime.now(UTC).timestamp():
+            raise HTTPException(status_code=409, detail="The event has already started.")
+        if event.available_seats + booking.tickets > 2_147_483_647:
+            raise HTTPException(status_code=409, detail="Available seats would exceed the limit.")
+
+        booking.status = "cancelled"
+        event.available_seats += booking.tickets
+        return BookingResponse.model_validate(booking)
