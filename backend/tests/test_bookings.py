@@ -153,3 +153,66 @@ async def test_owner_can_cancel_and_restore_seats_only_once(anyio_backend, auth_
         assert repeated.status_code == 409, repeated.text
         with Session(auth_db) as session:
             assert session.get(Event, event_id).available_seats == 5
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+@pytest.mark.parametrize(
+    ("tickets", "expected_status", "error_type"),
+    [
+        pytest.param(0, 422, "greater_than_equal", id="zero"),
+        pytest.param(-1, 422, "greater_than_equal", id="negative"),
+        pytest.param(1.5, 422, "int_type", id="fractional"),
+        pytest.param("5", 422, "int_type", id="numeric-string"),
+        pytest.param(True, 422, "int_type", id="boolean"),
+        pytest.param(6, 409, None, id="exceeds-available-seats"),
+    ],
+)
+async def test_invalid_ticket_count_preserves_seats(
+    anyio_backend, auth_db, monkeypatch, tickets, expected_status, error_type
+):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        user = User(email="ticket-count@example.com", password_hash="unused")
+        event = Event(
+            code="TICKET-LIMIT",
+            name="Evening concert",
+            venue="Town Hall",
+            category="concert",
+            starts_at=datetime.now(UTC) + timedelta(days=1),
+            ticket_price=Decimal("100.00"),
+            available_seats=5,
+        )
+        session.add_all([user, event])
+        session.flush()
+        event_id = event.id
+        token = create_access_token(user.id)
+        session.commit()
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        response = await client.post(
+            f"/api/events/{event_id}/book",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"tickets": tickets},
+        )
+
+    assert response.status_code == expected_status, response.text
+    detail = response.json()["detail"]
+    if error_type is None:
+        assert detail == "Not enough seats available."
+    else:
+        assert any(
+            error["loc"] == ["body", "tickets"]
+            and error["type"] == error_type
+            and error["msg"]
+            for error in detail
+        ), detail
+
+    with Session(auth_db) as session:
+        assert session.get(Event, event_id).available_seats == 5
+        booking_ids = session.scalars(
+            select(Booking.id).where(Booking.event_id == event_id)
+        ).all()
+        assert booking_ids == []
