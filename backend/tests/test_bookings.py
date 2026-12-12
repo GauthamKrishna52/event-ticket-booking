@@ -116,3 +116,40 @@ async def test_my_bookings_lists_only_the_signed_in_users_bookings(anyio_backend
             )
             assert response.status_code == 200, response.text
             assert sorted(item["id"] for item in response.json()) == sorted(booking_ids)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_owner_can_cancel_and_restore_seats_only_once(anyio_backend, auth_db, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-for-bookings-tests-only")
+    now = datetime.now(UTC)
+    with Session(auth_db, join_transaction_mode="create_savepoint") as session:
+        owner = User(email="owner@example.com", password_hash="unused")
+        event = Event(
+            code="CANCEL", name="Concert", venue="Hall", category="concert",
+            starts_at=now + timedelta(days=1), ticket_price=Decimal("50"), available_seats=3,
+        )
+        session.add_all([owner, event])
+        session.flush()
+        booking = Booking(
+            user_id=owner.id, event_id=event.id, tickets=2, total_price=Decimal("100"),
+            booked_at=now, status="confirmed",
+        )
+        session.add(booking)
+        session.flush()
+        booking_id, event_id = booking.id, event.id
+        headers = {"Authorization": f"Bearer {create_access_token(owner.id)}"}
+        session.commit()
+
+    path = f"/api/bookings/{booking_id}/cancel"
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        response = await client.post(path, headers=headers)
+        assert response.status_code == 200, response.text
+        with Session(auth_db) as session:
+            assert session.get(Booking, booking_id).status == "cancelled"
+            assert session.get(Event, event_id).available_seats == 5
+
+        repeated = await client.post(path, headers=headers)
+        assert repeated.status_code == 409, repeated.text
+        with Session(auth_db) as session:
+            assert session.get(Event, event_id).available_seats == 5
