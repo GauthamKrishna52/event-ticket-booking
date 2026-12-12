@@ -155,3 +155,24 @@ async def test_search_events_requires_bearer_token(anyio_backend):
         response = await client.get("/api/events/search", params={"name": "concert"})
 
     assert response.status_code == 401
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_update_event_requires_bearer_token(anyio_backend):
+    event = {
+        "code": "UPDATED-CONCERT",
+        "name": "Updated concert",
+        "venue": "New venue",
+        "category": "concert",
+        "starts_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+        "ticket_price": "180.00",
+        "available_seats": 20,
+    }
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        response = await client.put("/api/events/1", json=event)
+
+    assert response.status_code == 401
