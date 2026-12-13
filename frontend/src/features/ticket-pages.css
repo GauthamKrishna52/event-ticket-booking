@@ -1,0 +1,23 @@
+body:has(.ticket-desk) { background: #302136; }
+body:has(.ticket-desk) header { color: #fff4dd; border-color: #786875; }
+body:has(.ticket-desk) header :is(a, button) { color: inherit; }
+.ticket-desk { color: #fff4dd; display: grid; gap: 1.3rem; }
+.ticket-desk h1 { font: bold clamp(2.5rem,6vw,4.6rem)/1 Georgia, serif; letter-spacing: -.045em; }
+.ticket-desk h2 { font: bold clamp(1.6rem,4vw,2.5rem)/1.1 Georgia, serif; margin: .5rem 0; }
+.ticket-desk small { text-transform: uppercase; letter-spacing: .1em; font: bold .8rem monospace; }
+.desk-ticket, .desk-filters { color: #302136; background: #fff4dd; }
+.desk-ticket { display: grid; grid-template-columns: 1fr minmax(10rem, 25%); box-shadow: 5px 5px #1e1423; overflow-wrap: anywhere; }
+.desk-ticket > div, .desk-stub { padding: 1.4rem; }
+.desk-stub { background: #efa281; border-left: 2px dashed #302136; display: grid; align-content: center; gap: .5rem; }
+.desk-filters { border-top: 5px solid #d0df80; display: grid; gap: .8rem; padding: 1.2rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-items: end; }
+.ticket-desk label { display: grid; gap: .3rem; font-size: .88rem; font-weight: 650; }
+.ticket-desk :is(input,select) { min-width: 0; width: 100%; padding: .45rem; background: #fffaf0; border: 1px solid #786875; }
+.ticket-desk button { background: #d0df80; color: #302136; border: 1px solid #302136; padding: .5rem .8rem; font-weight: 650; cursor: pointer; }
+.ticket-desk button:disabled { opacity: .6; cursor: default; }
+.ticket-desk a { text-decoration: underline; justify-self: start; }
+.desk-notice { border-left: 3px solid #d0df80; padding-left: .75rem; }
+.ticket-desk [role=status]:empty { display: none; }
+@media (max-width: 600px) {
+  .desk-ticket { grid-template-columns: 1fr; }
+  .desk-stub { border-left: none; border-top: 2px dashed #302136; }
+}

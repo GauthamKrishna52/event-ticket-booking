@@ -1,0 +1,23 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { matchesFilters, canBook, canCancel } from '../src/features/ticketing.js'
+
+const event = { name: 'Summer Jazz', venue: 'Town Hall', category: 'Music', starts_at: '2030-08-01T18:00:00Z', ticket_price: '25.50', available_seats: 2 }
+const start = Date.parse(event.starts_at)
+
+test('filters combine name, venue, category and inclusive price bounds', () => {
+  assert.ok(matchesFilters(event, { name: 'jazz', venue: 'hall', category: 'Music', min: '25.50', max: '25.50' }))
+  assert.equal(matchesFilters(event, { max: '0' }), false)
+})
+
+test('booking requires available seats and a future start', () => {
+  assert.ok(canBook(event, start - 1))
+  assert.equal(canBook(event, start), false)
+  assert.equal(canBook({ ...event, available_seats: 0 }, start - 1), false)
+})
+
+test('only confirmed future bookings can be cancelled', () => {
+  assert.ok(canCancel('confirmed', event, start - 1))
+  assert.equal(canCancel('confirmed', event, start), false)
+  assert.equal(canCancel('cancelled', event, start - 1), false)
+})
