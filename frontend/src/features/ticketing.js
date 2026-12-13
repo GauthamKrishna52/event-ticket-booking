@@ -3,9 +3,9 @@ export const formatDate = (value) => new Date(value).toLocaleString(undefined, {
 })
 
 export function matchesFilters(event, filters) {
-  for (const key of ['name', 'venue']) {
-    if (!event[key].toLowerCase().includes((filters[key] || '').trim().toLowerCase())) return false
-  }
+  const text = [event.name, event.venue, event.category, event.code].join(' ').toLowerCase()
+  const words = (filters.query || '').trim().toLowerCase().split(/\s+/)
+  if (!words.every(word => text.includes(word))) return false
   if (filters.category && filters.category !== event.category) return false
   if (filters.min && Number(event.ticket_price) < Number(filters.min)) return false
   if (filters.max && Number(event.ticket_price) > Number(filters.max)) return false

@@ -11,23 +11,21 @@ export default function AppLayout() {
   }
   if (status === 'anonymous') links.push(['/login', 'Sign in'])
 
-  const navigationClass = 'text-sm text-slate-600 hover:text-slate-950 aria-[current=page]:font-semibold'
-
   return (
     <>
-      <header className="border-b border-slate-200">
+      <header className="site-header">
         <nav
           aria-label="Main navigation"
-          className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4"
+          className="site-nav"
         >
-          <Link className="font-semibold" to="/">Event Ticket Booking</Link>
+          <Link className="wordmark" to="/"><i aria-hidden="true" />Event Ticket Booking</Link>
           {links.map(([href, label]) => (
-            <NavLink key={href} className={navigationClass} to={href}>{label}</NavLink>
+            <NavLink key={href} className="nav-action" to={href}>{label}</NavLink>
           ))}
-          {user && <button className={navigationClass} onClick={signOut}>Sign out</button>}
+          {user && <button className="nav-action" onClick={signOut}>Sign out</button>}
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-6 py-12"><Outlet /></main>
+      <main className="site-main"><Outlet /></main>
     </>
   )
 }

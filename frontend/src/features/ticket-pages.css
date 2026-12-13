@@ -1,23 +1,35 @@
-body:has(.ticket-desk) { background: #302136; }
-body:has(.ticket-desk) header { color: #fff4dd; border-color: #786875; }
-body:has(.ticket-desk) header :is(a, button) { color: inherit; }
-.ticket-desk { color: #fff4dd; display: grid; gap: 1.3rem; }
-.ticket-desk h1 { font: bold clamp(2.5rem,6vw,4.6rem)/1 Georgia, serif; letter-spacing: -.045em; }
-.ticket-desk h2 { font: bold clamp(1.6rem,4vw,2.5rem)/1.1 Georgia, serif; margin: .5rem 0; }
-.ticket-desk small { text-transform: uppercase; letter-spacing: .1em; font: bold .8rem monospace; }
-.desk-ticket, .desk-filters { color: #302136; background: #fff4dd; }
-.desk-ticket { display: grid; grid-template-columns: 1fr minmax(10rem, 25%); box-shadow: 5px 5px #1e1423; overflow-wrap: anywhere; }
-.desk-ticket > div, .desk-stub { padding: 1.4rem; }
-.desk-stub { background: #efa281; border-left: 2px dashed #302136; display: grid; align-content: center; gap: .5rem; }
-.desk-filters { border-top: 5px solid #d0df80; display: grid; gap: .8rem; padding: 1.2rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-items: end; }
-.ticket-desk label { display: grid; gap: .3rem; font-size: .88rem; font-weight: 650; }
-.ticket-desk :is(input,select) { min-width: 0; width: 100%; padding: .45rem; background: #fffaf0; border: 1px solid #786875; }
-.ticket-desk button { background: #d0df80; color: #302136; border: 1px solid #302136; padding: .5rem .8rem; font-weight: 650; cursor: pointer; }
-.ticket-desk button:disabled { opacity: .6; cursor: default; }
-.ticket-desk a { text-decoration: underline; justify-self: start; }
-.desk-notice { border-left: 3px solid #d0df80; padding-left: .75rem; }
+.ticket-desk { display: grid; gap: 1rem; }
+.ticket-desk > h1 { position: relative; isolation: isolate; overflow: hidden; background: var(--ink); color: var(--paper); padding: clamp(1.5rem,4vw,3.5rem); font: 900 clamp(2.8rem,7vw,6rem)/.94 var(--display); letter-spacing: -.065em; text-transform: uppercase; border-bottom: 7px solid var(--saffron); }
+.ticket-desk > h1::after { content: ''; position: absolute; z-index: -1; inset: -100% -12% -30% 68%; transform: rotate(-22deg); background: repeating-radial-gradient(ellipse at center, transparent 0 9px, #cab6fc68 10px 14px); }
+.search-tools { display: grid; grid-template-columns: 1fr auto; gap: .6rem; }
+.ticket-desk :is(input,select) { width: 100%; min-width: 0; padding: .65rem .75rem; border: 1px solid var(--rule); background: #fffcf8; }
+.ticket-desk button { background: var(--ink); color: var(--paper); padding: .65rem 1rem; font-weight: 680; cursor: pointer; line-height: 1.35; }
+.ticket-desk button:hover:enabled { background: #4a315a; }
+.ticket-desk button:disabled { opacity: .55; cursor: default; }
+.ticket-desk label { display: grid; gap: .35rem; font-weight: 650; font-size: .9rem; }
+.desk-filters { padding: 1.2rem; background: #eee5f9; border: 1px solid var(--rule); display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); align-items: end; }
+.desk-filters[hidden] { display: none; }
+.desk-ticket { display: grid; grid-template-columns: minmax(0,1fr) minmax(11rem,23%); border: 1px solid var(--ink); background: #fffbf5; }
+.desk-ticket.event-listing { grid-template-columns: 6.8rem minmax(0,1fr) minmax(11rem,23%); }
+.desk-ticket > div, .desk-stub { padding: clamp(1rem,2.6vw,2.1rem); min-width: 0; overflow-wrap: anywhere; }
+.desk-ticket .date-tile { background: var(--iris); display: grid; align-content: center; justify-items: center; padding: .5rem; border-right: 1px solid var(--ink); }
+.date-tile span, .desk-ticket small { font: 700 .78rem var(--mono); letter-spacing: .07em; text-transform: uppercase; }
+.date-tile strong { font: 850 3.3rem/1 var(--display); letter-spacing: -.07em; }
+.desk-ticket h2, .admin-form h2 { font: 850 clamp(1.65rem,3.3vw,3rem)/1.02 var(--display); letter-spacing: -.045em; margin: .55rem 0; }
+.desk-ticket p { margin-top: .3rem; }
+.desk-stub { display: grid; align-content: center; gap: .5rem; border-left: 1px dashed var(--ink); background: #f4e7ce; }
+.desk-stub > strong { font-size: 1.45rem; }
+.desk-stub button, .ticket-desk > button { background: var(--saffron); color: var(--ink); border: 1px solid var(--ink); }
+.desk-stub button:hover:enabled, .ticket-desk > button:hover:enabled { background: #ffd37a; }
+.ticket-desk a { text-decoration: underline; text-underline-offset: .2em; justify-self: start; }
+.desk-notice, .ticket-desk > p { background: #fffaf4; border-left: 4px solid var(--iris); padding: 1rem; }
 .ticket-desk [role=status]:empty { display: none; }
-@media (max-width: 600px) {
-  .desk-ticket { grid-template-columns: 1fr; }
-  .desk-stub { border-left: none; border-top: 2px dashed #302136; }
+.admin-form h2 { margin-bottom: 1rem; }
+.admin-form .desk-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+@media(max-width:680px) {
+  .desk-ticket, .desk-ticket.event-listing { grid-template-columns: minmax(0,1fr); }
+  .desk-ticket.event-listing { grid-template-columns: 3.6rem minmax(0,1fr); }
+  .date-tile strong { font-size: 2.3rem; }
+  .desk-stub { grid-column: 1/-1; border-left: 0; border-top: 1px dashed var(--ink); }
+  .admin-form .desk-filters { grid-template-columns: 1fr; }
 }

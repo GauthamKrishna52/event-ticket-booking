@@ -18,7 +18,11 @@ function EventTicket({ event, page }) {
       booking => 'Booking #' + booking.id + ' confirmed for ' + event.name + '.')
   }
   return (
-    <article className="desk-ticket">
+    <article className="desk-ticket event-listing">
+      <div className="date-tile" aria-hidden="true">
+        <span>{new Date(event.starts_at).toLocaleString(undefined, { month: 'short' })}</span>
+        <strong>{new Date(event.starts_at).getDate()}</strong>
+      </div>
       <div>
         <small>{event.category} · {event.code}</small>
         <h2>{event.name}</h2>
@@ -38,6 +42,8 @@ function EventTicket({ event, page }) {
 export default function EventsPage() {
   const page = useTicketPage(loadEvents)
   const [filters, setFilters] = useState({})
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const count = Object.entries(filters).filter(([key, value]) => key !== 'query' && value).length
   const events = page.data || []
   const visible = events.filter(event => matchesFilters(event, filters))
   function field(name) {
@@ -45,9 +51,13 @@ export default function EventsPage() {
   }
   return (
     <TicketPage title="Upcoming events" page={page}>
-      <div className="desk-filters">
-        <label>Event name<input type="search" {...field('name')} /></label>
-        <label>Venue<input type="search" {...field('venue')} /></label>
+      <div className="search-tools">
+        <input type="search" aria-label="Search by event, venue, category or code"
+          placeholder="Search by event, venue, category or code" {...field('query')} />
+        <button aria-expanded={filtersOpen} aria-controls="event-filters"
+          onClick={() => setFiltersOpen(!filtersOpen)}>Filters{count > 0 && ` (${count})`}</button>
+      </div>
+      <div id="event-filters" hidden={!filtersOpen} className="desk-filters">
         <label>Category<select {...field('category')}><option value="">All categories</option>
           {[...new Set(events.map(event => event.category))].sort().map(category =>
             <option key={category}>{category}</option>)}</select></label>
@@ -55,7 +65,7 @@ export default function EventsPage() {
         <label>To date<input type="date" min={filters.from} {...field('to')} /></label>
         <label>Minimum price<input type="number" min="0" step=".01" {...field('min')} /></label>
         <label>Maximum price<input type="number" min={filters.min || 0} step=".01" {...field('max')} /></label>
-        <button onClick={() => setFilters({})}>Clear filters</button>
+        <button onClick={() => setFilters({ query: filters.query })}>Clear filters</button>
       </div>
       {visible.map(event => <EventTicket key={event.id} event={event} page={page} />)}
       {!visible.length && <p>{events.length ? 'No events match these filters.' : 'No upcoming events yet.'}</p>}
