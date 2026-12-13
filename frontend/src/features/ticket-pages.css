@@ -29,9 +29,9 @@
   flex-wrap: wrap;
   gap: .8rem;
 }
-.desk-heading { margin-bottom: .6rem; }
+.desk-heading { margin-bottom: .35rem; }
 .desk-heading h1 {
-  font: 700 clamp(2.1rem, 5vw, 3.5rem)/1.1 var(--display);
+  font: 700 clamp(2rem, 4.5vw, 3.1rem)/1.1 var(--display);
   letter-spacing: -.06em;
 }
 .desk-heading h1::after { content: '.'; color: #b67900; }
@@ -109,7 +109,10 @@
   justify-items: center;
   align-content: center;
   gap: .25rem;
-  background: var(--accent);
+  background:
+    repeating-radial-gradient(ellipse 7rem 5rem at 104% 132%,
+      transparent 0 8px, #281c3726 8px 9px, transparent 9px 12px) bottom / 100% 2.25rem no-repeat,
+    var(--accent);
   border-radius: 1.15rem 0 0 1.15rem;
   font: 650 .78rem var(--mono);
   text-transform: uppercase;
@@ -295,4 +298,67 @@
   .search-tools { gap: .45rem; }
   .search-tools button { padding-inline: .85rem; }
   .ticket-dialog footer button { flex-grow: 1; }
+}
+
+/* Split a started booking along the same seam as its original perforation. */
+.ticket-body { display: contents; }
+.desk-ticket.torn {
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 3px 5px #281c3712);
+  overflow: visible;
+}
+.torn::before, .torn::after { display: none; }
+.torn .ticket-body {
+  display: grid;
+  grid-column: span 2;
+  grid-template-columns: subgrid;
+  border-radius: 1.15rem 0 0 1.15rem;
+  background: white;
+  mask: conic-gradient(from 225deg at right center, black 90deg, transparent 0)
+    right top / 100% 14px repeat-y;
+}
+.torn .desk-stub {
+  margin-left: .8rem;
+  border: none;
+  border-radius: 0 1.15rem 1.15rem 0;
+  background: #fffcf6;
+  transform: translateY(3px) rotate(1.3deg);
+  mask: conic-gradient(from 45deg at left center, black 90deg, transparent 0)
+    left 7px / 100% 14px repeat-y;
+}
+.torn .desk-stub::after { opacity: .25; }
+.torn .booking-status { display: block; font-size: .85rem; color: var(--muted); }
+.start-stamp {
+  display: inline-block;
+  margin-bottom: .65rem;
+  padding: .35rem .5rem;
+  border: 2px solid;
+  border-radius: .3rem;
+  color: #704993;
+  font: 700 .75rem/1.2 var(--mono);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  transform: rotate(-5deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desk-stub { transition: transform .32s ease-out; }
+}
+@media (max-width: 700px) {
+  .torn .ticket-body {
+    overflow: hidden;
+    border-radius: 1.15rem 1.15rem 0 0;
+    mask: conic-gradient(from 315deg at center bottom, black 90deg, transparent 0)
+      left bottom / 14px 100% repeat-x;
+  }
+  .torn .desk-stub {
+    margin: .65rem 0 0;
+    border-radius: 0 0 1.15rem 1.15rem;
+    transform: rotate(.7deg);
+    mask: conic-gradient(from 135deg at center top, black 90deg, transparent 0)
+      7px top / 14px 100% repeat-x;
+  }
+  .torn .desk-stub::before, .torn .desk-stub::after { display: none; }
+  .torn .desk-stub > div { width: 100%; }
+  .start-stamp { float: right; margin: .45rem 0 .3rem .5rem; }
 }

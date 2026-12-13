@@ -23,6 +23,10 @@ export function canCancel(status, event, now) {
   return status === 'confirmed' && event && Date.parse(event.starts_at) > now
 }
 
+export function isTicketTorn(status, event, now) {
+  return status === 'confirmed' && Date.parse(event?.starts_at) <= now
+}
+
 export function priceLabel(price, tickets = 1) {
   const [whole, fraction = ''] = String(price).split('.')
   const cents = (BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'))) * BigInt(tickets)

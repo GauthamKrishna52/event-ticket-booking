@@ -1,9 +1,3 @@
-#root:has(.box-office) {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  grid-template-columns: minmax(0, 1fr);
-  min-height: 100dvh;
-}
 .site-main:has(.box-office) {
   display: grid;
   place-items: center;
