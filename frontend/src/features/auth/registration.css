@@ -105,3 +105,11 @@
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
 }
+
+body:has(.login-office) {
+  background: radial-gradient(ellipse at 10% 6%, #533747, #302136 66%) fixed;
+}
+body:has(.login-office) header { color: #fff4dd; border-color: #fff4dd35; }
+body:has(.login-office) header a { color: inherit; }
+.login-office .ticket-stub { background: var(--pistachio); }
+.login-office .ticket-form button { background: var(--melon); }
