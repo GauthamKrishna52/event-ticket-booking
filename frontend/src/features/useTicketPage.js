@@ -31,18 +31,23 @@ export default function useTicketPage(load) {
     return () => controller.abort()
   }, [load, authenticatedRequest, revision])
 
-  async function submit(path, json, onSuccess) {
+  async function submit(path, json, onSuccess, method = 'POST') {
     if (lock.current) return
     lock.current = true
     setBusy(true)
     setNotice('')
     try {
-      const result = await authenticatedRequest(path, { method: 'POST', json })
+      const result = await authenticatedRequest(path, { method, json })
       setNotice(onSuccess(result))
-    } catch (error) {
-      setNotice(typeof error.detail === 'string' ? error.detail : 'Could not confirm the change. Check My bookings before trying again.')
-    } finally {
       setData(null)
+    } catch (error) {
+      const details = error.detail
+      if (Array.isArray(details)) {
+        setNotice(details.map(item => [item.loc?.at(-1), item.msg].join(': ')).join('. '))
+      } else {
+        setNotice(typeof details === 'string' ? details : 'Could not confirm the change. Check the latest details before trying again.')
+      }
+    } finally {
       reload()
       lock.current = false
       setBusy(false)
