@@ -1,28 +1,31 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../features/auth/AuthProvider.jsx'
 
 export default function AppLayout() {
   const { status, user, signOut } = useAuth()
-  const links = []
-
-  if (user) {
-    links.push(['/events', 'Events'], ['/bookings', 'My bookings'])
-    if (user.role === 'admin') links.push(['/admin/events', 'Manage events'])
-  }
-  if (status === 'anonymous') links.push(['/login', 'Sign in'])
+  const { pathname } = useLocation()
+  const registering = pathname === '/register'
 
   return (
     <>
       <header className="site-header">
-        <nav
-          aria-label="Main navigation"
-          className="site-nav"
-        >
+        <nav aria-label="Main navigation" className="site-nav">
           <Link className="wordmark" to="/"><i aria-hidden="true" />Event Ticket Booking</Link>
-          {links.map(([href, label]) => (
-            <NavLink key={href} className="nav-action" to={href}>{label}</NavLink>
-          ))}
-          {user && <button className="nav-action" onClick={signOut}>Sign out</button>}
+          {user && (
+            <>
+              <div className="nav-links">
+                <NavLink to="/events">Events</NavLink>
+                <NavLink to="/bookings">My bookings</NavLink>
+                {user.role === 'admin' && <NavLink to="/admin/events">Manage events</NavLink>}
+              </div>
+              <button className="nav-action" onClick={signOut}>Sign out</button>
+            </>
+          )}
+          {status === 'anonymous' && (
+            <Link className="nav-action" to={registering ? '/login' : '/register'}>
+              {registering ? 'Sign in' : 'Register'}
+            </Link>
+          )}
         </nav>
       </header>
       <main className="site-main"><Outlet /></main>

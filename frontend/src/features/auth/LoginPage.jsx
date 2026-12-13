@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { apiRequest } from '../../api/client.js'
 import { useAuth } from './AuthProvider.jsx'
+import PasswordField from './PasswordField.jsx'
 import './registration.css'
 
 export default function LoginPage() {
@@ -60,10 +61,8 @@ export default function LoginPage() {
           <h1 id="login-title">Sign in</h1>
           {state?.registered && <p role="status">Account created. You can now sign in.</p>}
           <label htmlFor="login-email">Email address</label>
-          <input id="login-email" name="email" type="email" autoComplete="username" required />
-          <label htmlFor="login-password">Password</label>
-          <input id="login-password" name="password" type="password" autoComplete="current-password"
-            maxLength={128} required />
+          <input id="login-email" name="email" type="email" placeholder="you@example.com" autoComplete="username" required />
+          <PasswordField />
           {error && <p role="alert">{error}</p>}
           <button type="submit" disabled={pending}>
             {pending ? 'Signing in…' : 'Sign in'} <span aria-hidden="true">↗</span>

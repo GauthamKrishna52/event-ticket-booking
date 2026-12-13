@@ -28,8 +28,10 @@ export default function EventForm({ event, busy, onSave, onClose }) {
         {!event && <label>Available seats
           <input type="number" name="available_seats" min="0" max="2147483647" step="1" required />
         </label>}
-        <button type="submit">{event ? 'Save changes' : 'Create event'}</button>
-        <button type="button" onClick={onClose}>Cancel</button>
+        <div className="editor-actions">
+          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+          <button type="submit" className="primary">{busy ? 'Saving…' : event ? 'Save changes' : 'Create event'}</button>
+        </div>
       </fieldset>
     </form>
   )

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { matchesFilters, canBook, canCancel } from '../src/features/ticketing.js'
+import { matchesFilters, canBook, canCancel, priceLabel } from '../src/features/ticketing.js'
 
 const event = { code: 'SJ-45', name: 'Summer Jazz', venue: 'Town Hall', category: 'Music', starts_at: '2030-08-01T18:00:00Z', ticket_price: '25.50', available_seats: 2 }
 const start = Date.parse(event.starts_at)
@@ -28,4 +28,10 @@ test('one search matches across fields and combines with filters', () => {
   }
   assert.equal(matchesFilters(event, { query: 'jazz arena' }), false)
   assert.equal(matchesFilters(event, { query: 'SJ-45', category: 'Film' }), false)
+})
+
+test('ticket totals preserve decimal prices and identify free admission', () => {
+  assert.equal(priceLabel('0.10', 3), '0.30')
+  assert.equal(priceLabel('100.50', 2), '201.00')
+  assert.equal(priceLabel('0.00', 2), 'Free')
 })

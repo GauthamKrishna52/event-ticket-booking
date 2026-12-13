@@ -27,6 +27,11 @@ export default function useTicketPage(load) {
         setData(null)
         setLoadError('Could not load the latest details.')
       }
+    }).finally(() => {
+      if (!controller.signal.aborted) {
+        lock.current = false
+        setBusy(false)
+      }
     })
     return () => controller.abort()
   }, [load, authenticatedRequest, revision])
@@ -39,7 +44,6 @@ export default function useTicketPage(load) {
     try {
       const result = await authenticatedRequest(path, { method, json })
       setNotice(onSuccess(result))
-      setData(null)
     } catch (error) {
       const details = error.detail
       if (Array.isArray(details)) {
@@ -48,11 +52,10 @@ export default function useTicketPage(load) {
         setNotice(typeof details === 'string' ? details : 'Could not confirm the change. Check the latest details before trying again.')
       }
     } finally {
+      // Keep the list in place and actions locked until fresh availability arrives.
       reload()
-      lock.current = false
-      setBusy(false)
     }
   }
 
-  return { data, loadError, reload, notice, busy, submit, now }
+  return { data, loadError, reload, notice, dismiss: () => setNotice(''), busy, submit, now }
 }

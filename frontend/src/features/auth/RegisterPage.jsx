@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../../api/client.js'
+import PasswordField from './PasswordField.jsx'
 import './registration.css'
 
 export default function RegisterPage() {
@@ -47,13 +48,10 @@ export default function RegisterPage() {
         <form className="ticket-form" onSubmit={register}>
           <h1 id="register-title">Create your account</h1>
           <label htmlFor="register-email">Email address</label>
-          <input id="register-email" name="email" type="email" autoComplete="email" required />
-          <label htmlFor="register-password">Password</label>
-          <input id="register-password" name="password" type="password" autoComplete="new-password"
-            minLength={8} maxLength={128} aria-describedby="password-hint" required />
-          <small id="password-hint">Use 8–128 characters.</small>
+          <input id="register-email" name="email" type="email" placeholder="you@example.com" autoComplete="email" required />
+          <PasswordField registering />
           {error && <p role="alert">{error}</p>}
-          <button disabled={pending}>{pending ? 'Creating account…' : 'Create account'} <span aria-hidden="true">↗</span></button>
+          <button type="submit" disabled={pending}>{pending ? 'Creating account…' : 'Create account'} <span aria-hidden="true">↗</span></button>
           <p>Already have an account? <Link to="/login">Sign in</Link></p>
         </form>
       </div>
