@@ -1,10 +1,17 @@
-export default function AppLayout({ children, pathname }) {
-  const links = [
-    ['/events', 'Events'],
-    ['/bookings', 'My bookings'],
-    ['/admin/events', 'Manage events'],
-    ['/login', 'Sign in'],
-  ]
+import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useAuth } from '../features/auth/AuthProvider.jsx'
+
+export default function AppLayout() {
+  const { status, user, signOut } = useAuth()
+  const links = []
+
+  if (user) {
+    links.push(['/events', 'Events'], ['/bookings', 'My bookings'])
+    if (user.role === 'admin') links.push(['/admin/events', 'Manage events'])
+  }
+  if (status === 'anonymous') links.push(['/login', 'Sign in'])
+
+  const navigationClass = 'text-sm text-slate-600 hover:text-slate-950 aria-[current=page]:font-semibold'
 
   return (
     <>
@@ -13,20 +20,14 @@ export default function AppLayout({ children, pathname }) {
           aria-label="Main navigation"
           className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4"
         >
-          <a className="font-semibold" href="/">Event Ticket Booking</a>
+          <Link className="font-semibold" to="/">Event Ticket Booking</Link>
           {links.map(([href, label]) => (
-            <a
-              key={href}
-              className="text-sm text-slate-600 hover:text-slate-950 aria-[current=page]:font-semibold"
-              href={href}
-              aria-current={pathname === href ? 'page' : undefined}
-            >
-              {label}
-            </a>
+            <NavLink key={href} className={navigationClass} to={href}>{label}</NavLink>
           ))}
+          {user && <button className={navigationClass} onClick={signOut}>Sign out</button>}
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-6 py-12">{children}</main>
+      <main className="mx-auto max-w-5xl px-6 py-12"><Outlet /></main>
     </>
   )
 }

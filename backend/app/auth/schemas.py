@@ -13,6 +13,10 @@ class RegisteredUser(BaseModel):
     email: EmailStr
 
 
+class SessionUser(RegisteredUser):
+    role: Literal["user", "admin"]
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: SecretStr = Field(max_length=128)
